@@ -27,6 +27,7 @@ class TranscodeHWAccel {
   static const qsv = TranscodeHWAccel._(r'qsv');
   static const vaapi = TranscodeHWAccel._(r'vaapi');
   static const rkmpp = TranscodeHWAccel._(r'rkmpp');
+  static const videotoolbox = TranscodeHWAccel._(r'videotoolbox');
   static const disabled = TranscodeHWAccel._(r'disabled');
 
   /// List of all possible values in this [enum][TranscodeHWAccel].
@@ -35,6 +36,7 @@ class TranscodeHWAccel {
     qsv,
     vaapi,
     rkmpp,
+    videotoolbox,
     disabled,
   ];
 
@@ -78,6 +80,7 @@ class TranscodeHWAccelTypeTransformer {
         case r'qsv': return TranscodeHWAccel.qsv;
         case r'vaapi': return TranscodeHWAccel.vaapi;
         case r'rkmpp': return TranscodeHWAccel.rkmpp;
+        case r'videotoolbox': return TranscodeHWAccel.videotoolbox;
         case r'disabled': return TranscodeHWAccel.disabled;
         default:
           if (!allowNull) {
