@@ -1967,7 +1967,7 @@ describe(MediaService.name, () => {
     beforeEach(() => {
       const asset = AssetFactory.create({ id: 'video-id', type: AssetType.Video, originalPath: '/original/path.ext' });
       mocks.assetJob.getForVideoConversion.mockResolvedValue(asset);
-      sut.videoInterfaces = { dri: ['renderD128'], mali: true };
+      sut.videoInterfaces = { dri: ['renderD128'], mali: true, videotoolbox: false };
     });
 
     it('should skip transcoding if asset not found', async () => {
@@ -3000,7 +3000,7 @@ describe(MediaService.name, () => {
     });
 
     it('should fail for qsv if no hw devices', async () => {
-      sut.videoInterfaces = { dri: [], mali: false };
+      sut.videoInterfaces = { dri: [], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { accel: TranscodeHardwareAcceleration.Qsv } });
 
@@ -3010,7 +3010,7 @@ describe(MediaService.name, () => {
     });
 
     it('should prefer higher index renderD* device for qsv', async () => {
-      sut.videoInterfaces = { dri: ['card1', 'renderD129', 'card0', 'renderD128'], mali: false };
+      sut.videoInterfaces = { dri: ['card1', 'renderD129', 'card0', 'renderD128'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { accel: TranscodeHardwareAcceleration.Qsv } });
       await sut.handleVideoConversion({ id: 'video-id' });
@@ -3083,7 +3083,7 @@ describe(MediaService.name, () => {
     });
 
     it('should use preferred device for qsv when hardware decoding', async () => {
-      sut.videoInterfaces = { dri: ['renderD128', 'renderD129', 'renderD130'], mali: false };
+      sut.videoInterfaces = { dri: ['renderD128', 'renderD129', 'renderD130'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({
         ffmpeg: { accel: TranscodeHardwareAcceleration.Qsv, accelDecode: true, preferredHwDevice: 'renderD129' },
@@ -3226,7 +3226,7 @@ describe(MediaService.name, () => {
     });
 
     it('should prefer higher index renderD* device for vaapi', async () => {
-      sut.videoInterfaces = { dri: ['card1', 'renderD129', 'card0', 'renderD128'], mali: false };
+      sut.videoInterfaces = { dri: ['card1', 'renderD129', 'card0', 'renderD128'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi } });
       await sut.handleVideoConversion({ id: 'video-id' });
@@ -3245,7 +3245,7 @@ describe(MediaService.name, () => {
     });
 
     it('should select specific gpu node if selected', async () => {
-      sut.videoInterfaces = { dri: ['renderD129', 'card1', 'card0', 'renderD128'], mali: false };
+      sut.videoInterfaces = { dri: ['renderD129', 'card1', 'card0', 'renderD128'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({
         ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, preferredHwDevice: '/dev/dri/renderD128' },
@@ -3333,7 +3333,7 @@ describe(MediaService.name, () => {
     });
 
     it('should use preferred device for vaapi when hardware decoding', async () => {
-      sut.videoInterfaces = { dri: ['renderD128', 'renderD129', 'renderD130'], mali: false };
+      sut.videoInterfaces = { dri: ['renderD128', 'renderD129', 'renderD130'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({
         ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true, preferredHwDevice: 'renderD129' },
@@ -3411,7 +3411,7 @@ describe(MediaService.name, () => {
     });
 
     it('should fail for vaapi if no hw devices', async () => {
-      sut.videoInterfaces = { dri: [], mali: true };
+      sut.videoInterfaces = { dri: [], mali: true, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
       mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi } });
       await expect(sut.handleVideoConversion({ id: 'video-id' })).rejects.toThrowError();
@@ -3514,7 +3514,7 @@ describe(MediaService.name, () => {
     });
 
     it('should set hardware decoding options for rkmpp when hardware decoding is enabled with no OpenCL on non-HDR file', async () => {
-      sut.videoInterfaces = { dri: ['renderD128'], mali: false };
+      sut.videoInterfaces = { dri: ['renderD128'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.noAudioStreams);
       mocks.systemMetadata.get.mockResolvedValue({
         ffmpeg: { accel: TranscodeHardwareAcceleration.Rkmpp, accelDecode: true, crf: 30, maxBitrate: '0' },
@@ -3555,7 +3555,7 @@ describe(MediaService.name, () => {
     });
 
     it('should use software tone-mapping if opencl is not available', async () => {
-      sut.videoInterfaces = { dri: ['renderD128'], mali: false };
+      sut.videoInterfaces = { dri: ['renderD128'], mali: false, videotoolbox: false };
       mocks.media.probe.mockResolvedValue(probeStub.videoStreamHDR);
       mocks.systemMetadata.get.mockResolvedValue({
         ffmpeg: { accel: TranscodeHardwareAcceleration.Rkmpp, accelDecode: true, crf: 30, maxBitrate: '0' },
@@ -3571,6 +3571,170 @@ describe(MediaService.name, () => {
               'tonemapx=tonemap=hable:desat=0:p=bt709:t=bt709:m=bt709:r=pc:peak=100:format=yuv420p',
             ),
           ]),
+          twoPass: false,
+        }),
+      );
+    });
+
+    it('should set options for videotoolbox', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
+      mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox } });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: [],
+          outputOptions: expect.arrayContaining([
+            `-c:v h264_videotoolbox`,
+            '-c:a copy',
+            '-movflags faststart',
+            '-fps_mode passthrough',
+            '-map 0:0',
+            '-map 0:3',
+            '-g 256',
+            '-v verbose',
+            '-vf scale=-2:720',
+            '-q:v 55',
+          ]),
+          twoPass: false,
+        }),
+      );
+      // VideoToolbox has no x264-style preset
+      expect(mocks.media.transcode.mock.calls[0][2].outputOptions).not.toContain('-preset ultrafast');
+    });
+
+    it('should set hevc options for videotoolbox', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.videoStreamVp9);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox, targetVideoCodec: VideoCodec.Hevc },
+      });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: [],
+          outputOptions: expect.arrayContaining([`-c:v hevc_videotoolbox`, '-tag:v hvc1', '-q:v 55']),
+          twoPass: false,
+        }),
+      );
+    });
+
+    it('should set hardware decoding options for videotoolbox when enabled', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox, accelDecode: true },
+      });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: expect.arrayContaining(['-hwaccel videotoolbox']),
+          outputOptions: expect.arrayContaining([`-c:v h264_videotoolbox`]),
+          twoPass: false,
+        }),
+      );
+      // hardware decode must NOT keep frames on the GPU; CPU filters need them downloaded
+      expect(mocks.media.transcode.mock.calls[0][2].inputOptions).not.toContain('-hwaccel_output_format videotoolbox');
+    });
+
+    it('should set vbr options for videotoolbox when max bitrate is enabled', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox, maxBitrate: '10000k' },
+      });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: [],
+          outputOptions: expect.arrayContaining(['-b:v 6897k', '-maxrate 10000k', '-bufsize 20000k']),
+          twoPass: false,
+        }),
+      );
+      expect(mocks.media.transcode.mock.calls[0][2].outputOptions).not.toContain('-q:v 55');
+    });
+
+    it('should set constant quality options for videotoolbox when max bitrate is disabled', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox, crf: 30, maxBitrate: '0' },
+      });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: [],
+          outputOptions: expect.arrayContaining([`-c:v h264_videotoolbox`, '-q:v 41']),
+          twoPass: false,
+        }),
+      );
+    });
+
+    it('should software tonemap hdr for videotoolbox', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.videoStreamHDR);
+      mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox } });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: [],
+          outputOptions: expect.arrayContaining([
+            `-c:v h264_videotoolbox`,
+            expect.stringContaining('tonemapx=tonemap=hable:desat=0:p=bt709:t=bt709:m=bt709:r=pc:peak=100:format=yuv420p'),
+          ]),
+          twoPass: false,
+        }),
+      );
+    });
+
+    it('should software tonemap hdr for videotoolbox with hardware decoding', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.videoStreamHDR);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox, accelDecode: true },
+      });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: expect.arrayContaining(['-hwaccel videotoolbox']),
+          outputOptions: expect.arrayContaining([
+            expect.stringContaining('tonemapx=tonemap=hable:desat=0:p=bt709:t=bt709:m=bt709:r=pc:peak=100:format=yuv420p'),
+          ]),
+          twoPass: false,
+        }),
+      );
+    });
+
+    it('should fail if videotoolbox is enabled for an unsupported codec', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Videotoolbox, targetVideoCodec: VideoCodec.Vp9 },
+      });
+      await expect(sut.handleVideoConversion({ id: 'video-id' })).rejects.toThrowError();
+      expect(mocks.media.transcode).not.toHaveBeenCalled();
+    });
+
+    it('should auto-select videotoolbox when the executing hardware supports it', async () => {
+      // The sender does not request videotoolbox (accel stays disabled); the executor picks it up
+      // from its own detected hardware.
+      sut.videoInterfaces = { dri: [], mali: false, videotoolbox: true };
+      mocks.media.probe.mockResolvedValue(probeStub.matroskaContainer);
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Disabled },
+      });
+      await sut.handleVideoConversion({ id: 'video-id' });
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          outputOptions: expect.arrayContaining([`-c:v h264_videotoolbox`, '-q:v 55']),
           twoPass: false,
         }),
       );

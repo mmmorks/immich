@@ -241,7 +241,7 @@ describe('Media worker (integration)', () => {
     const localOut = join(serverDir, 'encoded-video', 'local.mp4');
     await transcodeVideo(mediaRepository, LoggingRepository.create(), source, localOut, {
       ...options,
-      videoInterfaces: { dri: [], mali: false },
+      videoInterfaces: { dri: [], mali: false, videotoolbox: false },
     });
     const localProbe = await mediaRepository.probe(localOut);
     expect(remoteProbe.videoStreams[0].codecName).toBe(localProbe.videoStreams[0].codecName);

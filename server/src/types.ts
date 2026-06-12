@@ -165,6 +165,8 @@ export interface ProbeOptions {
 export interface VideoInterfaces {
   dri: string[];
   mali: boolean;
+  /** Apple VideoToolbox media engine (Apple Silicon). Detected from the host platform, not a device. */
+  videotoolbox: boolean;
 }
 
 export type ConcurrentQueueName = Exclude<

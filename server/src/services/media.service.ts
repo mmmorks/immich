@@ -46,6 +46,7 @@ import {
   TranscodeVideoOptions,
   VideoThumbnailOptions,
   generateVideoThumbnailFiles,
+  hasVideoToolbox,
   transcodeVideo,
 } from 'src/utils/media';
 import { mimeTypes } from 'src/utils/mime-types';
@@ -69,12 +70,12 @@ type ThumbnailAsset = NonNullable<Awaited<ReturnType<AssetJobRepository['getForG
 
 @Injectable()
 export class MediaService extends BaseService {
-  videoInterfaces: VideoInterfaces = { dri: [], mali: false };
+  videoInterfaces: VideoInterfaces = { dri: [], mali: false, videotoolbox: false };
 
   @OnEvent({ name: 'AppBootstrap' })
   async onBootstrap() {
     const [dri, mali] = await Promise.all([this.getDevices(), this.hasMaliOpenCL()]);
-    this.videoInterfaces = { dri, mali };
+    this.videoInterfaces = { dri, mali, videotoolbox: hasVideoToolbox() };
   }
 
   @OnJob({ name: JobName.AssetGenerateThumbnailsQueueAll, queue: QueueName.ThumbnailGeneration })

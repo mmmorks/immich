@@ -71,6 +71,12 @@ export class BaseConfig implements VideoCodecSWConfig {
           : new RkmppSwDecodeConfig(config, interfaces);
         break;
       }
+      case TranscodeHardwareAcceleration.Videotoolbox: {
+        handler = config.accelDecode
+          ? new VideotoolboxHwDecodeConfig(config, interfaces)
+          : new VideotoolboxSwDecodeConfig(config, interfaces);
+        break;
+      }
       default: {
         throw new Error(`${config.accel.toUpperCase()} acceleration is unsupported`);
       }
@@ -984,6 +990,68 @@ export class RkmppHwDecodeConfig extends RkmppSwDecodeConfig {
   }
 }
 
+export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
+  eligibleForTwoPass(): boolean {
+    // VideoToolbox encoders are single-pass only.
+    return false;
+  }
+
+  getSupportedCodecs() {
+    return [VideoCodec.H264, VideoCodec.Hevc];
+  }
+
+  getDevice() {
+    // VideoToolbox needs no /dev/dri device. Returning '' (instead of throwing like the dri-based
+    // backends) keeps command-building non-fatal on non-macOS hosts: if the encoder is missing,
+    // ffmpeg fails at runtime and transcodeVideo()'s fallback chain drops to software.
+    return '';
+  }
+
+  getBaseInputOptions(): string[] {
+    // Software decode: nothing special on input.
+    return this.getInputThreadOptions();
+  }
+
+  getPresetOptions(): string[] {
+    // VideoToolbox has no x264-style -preset.
+    return [];
+  }
+
+  getOutputThreadOptions(): string[] {
+    // The hardware encoder schedules its own work.
+    return [];
+  }
+
+  getBitrateOptions(): string[] {
+    const bitrates = this.getBitrateDistribution();
+    if (bitrates.max > 0) {
+      // VideoToolbox has no CRF; use average-bitrate with a cap.
+      return [
+        `-b:v ${bitrates.target}${bitrates.unit}`,
+        `-maxrate ${bitrates.max}${bitrates.unit}`,
+        `-bufsize ${bitrates.max * 2}${bitrates.unit}`,
+      ];
+    }
+    // Constant-quality mode (Apple Silicon): -q:v is ~1-100, higher is better. Map from immich's
+    // crf (0-51, lower is better) so the quality knob tracks the software path.
+    return [`-q:v ${this.getConstantQuality()}`];
+  }
+
+  getConstantQuality(): number {
+    const quality = Math.round(((51 - this.config.crf) / 51) * 100);
+    return Math.min(100, Math.max(1, quality));
+  }
+}
+
+export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
+  getBaseInputOptions(): string[] {
+    // Hardware decode on the Apple media engine. Omitting -hwaccel_output_format lets ffmpeg
+    // auto-download frames to system memory so the inherited CPU scale/tonemapx filters work;
+    // the *_videotoolbox encoder re-uploads them.
+    return ['-hwaccel videotoolbox', ...this.getInputThreadOptions()];
+  }
+}
+
 // --- shared media-processing helpers (used by both the local microservices worker and the
 // remote media-worker, so transcoding behaves identically wherever it runs) ---
 
@@ -1016,7 +1084,13 @@ export const transcodeVideo = async (
   output: string,
   options: TranscodeVideoOptions,
 ): Promise<void> => {
-  const { ffmpeg, videoInterfaces, target, videoStream, audioStream } = options;
+  const { ffmpeg: requested, videoInterfaces, target, videoStream, audioStream } = options;
+  // VideoToolbox is a property of the machine doing the work (Apple Silicon), so the executor picks
+  // it up transparently — the caller (e.g. a Linux server offloading to a Mac worker) doesn't have
+  // to configure it. Other accelerators stay caller-driven, as before.
+  const ffmpeg = videoInterfaces.videotoolbox
+    ? { ...requested, accel: TranscodeHardwareAcceleration.Videotoolbox }
+    : requested;
   // getCommand's interface requires an audioStream, but the implementation tolerates its absence
   // (a video may have no audio); mirror the rest of the codebase, which passes the possibly-absent
   // main stream through the same way.
@@ -1118,5 +1192,13 @@ export const detectVideoInterfaces = async (
   };
 
   const [dri, mali] = await Promise.all([getDevices(), hasMaliOpenCL()]);
-  return { dri, mali };
+  return { dri, mali, videotoolbox: hasVideoToolbox() };
 };
+
+/**
+ * Whether this machine can transcode with Apple VideoToolbox. Unlike the other backends this is a
+ * property of the host (Apple Silicon) rather than a mounted device, so we detect it from the
+ * platform. The executor uses this to transparently pick VideoToolbox regardless of the configured
+ * acceleration, so callers (e.g. a server offloading to a Mac worker) don't have to know about it.
+ */
+export const hasVideoToolbox = (): boolean => process.platform === 'darwin' && process.arch === 'arm64';
