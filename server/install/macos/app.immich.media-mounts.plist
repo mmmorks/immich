@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>app.immich.media-mounts</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@INSTALL_DIR@/mount-shares.sh</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>SMB_HOST</key><string>@SMB_HOST@</string>
+        <key>SMB_USER</key><string>@SMB_USER@</string>
+        <key>SMB_SHARE_RO</key><string>@SMB_SHARE_RO@</string>
+        <key>SMB_SHARE_THUMBS</key><string>@SMB_SHARE_THUMBS@</string>
+        <key>SMB_SHARE_ENCODED</key><string>@SMB_SHARE_ENCODED@</string>
+        <key>MOUNT_BASE</key><string>@MOUNT_BASE@</string>
+        <key>PASS_FILE</key><string>@PASS_FILE@</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>120</integer>
+    <key>StandardOutPath</key>
+    <string>@LOG_DIR@/media-mounts.log</string>
+    <key>StandardErrorPath</key>
+    <string>@LOG_DIR@/media-mounts.log</string>
+</dict>
+</plist>
