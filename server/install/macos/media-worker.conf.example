@@ -1,0 +1,19 @@
+# Copy to media-worker.conf and edit. Sourced by install.sh (plain shell assignments).
+# All values can also be passed as environment variables instead.
+
+# --- worker ---
+# The SERVER's media-location root (the path space the main server uses internally).
+# Modern docker installs: /data. Older installs: /usr/src/app/upload.
+MEDIA_LOCATION=/data
+WORKER_PORT=3004
+# Optional shared secret; must match IMMICH_MEDIA_WORKER_KEY on the main server.
+#OFFLOAD_KEY=
+
+# --- SMB mounts (omit this whole block if you pass --ro-path/--thumbs-path/--encoded-path) ---
+MOUNT_BASE=/opt/immich-worker/mnt
+SMB_HOST=nas.example.lan
+SMB_USER=immichworker
+SMB_PASSWORD=changeme
+SMB_SHARE_RO=immich-ro
+SMB_SHARE_THUMBS=immich-thumbs
+SMB_SHARE_ENCODED=immich-encoded
