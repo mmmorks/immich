@@ -162,13 +162,13 @@ Docker.
 2. Make the immich media library readable at the same content on the Mac (e.g. an NFS/SMB mount of
    `UPLOAD_LOCATION`). Use `IMMICH_MEDIA_WORKER_PATH_MAP` to translate the server's library path to
    the Mac's mount path, e.g. `IMMICH_MEDIA_WORKER_PATH_MAP=/data:/Volumes/immich`.
-3. Run the media worker on the Mac with the following environment, then start it:
+3. Run the bundled installer on the Mac, which builds the worker, mounts the shares, and
+   installs auto-starting LaunchAgents (see `server/install/macos/README.md`):
 
    ```bash
-   IMMICH_WORKERS_INCLUDE=media-worker
-   IMMICH_MEDIA_WORKER_PORT=3004
-   IMMICH_MEDIA_WORKER_PATH_MAP=/data:/Volumes/immich
-   IMMICH_MEDIA_WORKER_KEY=<shared-secret>   # optional; if set, must match the server
+   cp server/install/macos/media-worker.conf.example server/install/macos/media-worker.conf
+   # edit media-worker.conf (MEDIA_LOCATION, SMB_HOST/USER/PASSWORD, share names)
+   sudo server/install/macos/install.sh
    ```
 
 4. Point the server at the worker and enable offload (server-side environment):
