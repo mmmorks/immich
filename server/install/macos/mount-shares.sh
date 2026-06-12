@@ -25,7 +25,7 @@ unmount_mp() {
 
 # mount_one KEY SHARE EXTRA_OPTS
 mount_one() {
-  local key="$1" share="$2" extra="$3" mp="$MOUNT_BASE/$1"
+  local key="$1" share="$2" extra="$3" mp="$MOUNT_BASE/$key"
   /bin/mkdir -p "$mp"
   if /sbin/mount | /usr/bin/grep -q " on $mp (smbfs"; then
     if /bin/ls "$mp" >/dev/null 2>&1; then
