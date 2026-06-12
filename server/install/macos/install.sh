@@ -97,7 +97,15 @@ if [ "$USE_SMB" -eq 1 ]; then
       || /usr/sbin/diskutil unmount force "$MOUNT_BASE/$d" >/dev/null 2>&1 || true
   done
 fi
-cp "$HERE/mount-shares.sh" "$INSTALL_DIR/mount-shares.sh"; chmod 755 "$INSTALL_DIR/mount-shares.sh"
+# mount-shares.sh is the SMB-mode marker: start-media-worker.sh runs it only when present, so in
+# --*-path (escape-hatch) mode we must NOT install it (else the worker runs it every startup, it
+# trips the SMB_HOST guard, and the wrapper logs a spurious warning forever). Remove any stale
+# copy so re-running SMB->escape-hatch cleans up.
+if [ "$USE_SMB" -eq 1 ]; then
+  cp "$HERE/mount-shares.sh" "$INSTALL_DIR/mount-shares.sh"; chmod 755 "$INSTALL_DIR/mount-shares.sh"
+else
+  rm -f "$INSTALL_DIR/mount-shares.sh"
+fi
 # start-media-worker.sh: substitute @INSTALL_DIR@ / @REPO_SERVER_DIR@ tokens.
 sed -e "s#@INSTALL_DIR@#$INSTALL_DIR#g" -e "s#@REPO_SERVER_DIR@#$REPO_SERVER_DIR#g" \
   "$HERE/start-media-worker.sh" > "$INSTALL_DIR/start-media-worker.sh"
@@ -111,7 +119,8 @@ if [ "$USE_SMB" -eq 1 ]; then
     [ -f /etc/nsmb.conf ] && grep -qs '^\[default\]' /etc/nsmb.conf || printf '[default]\n' >> /etc/nsmb.conf
     printf 'signing_required=no\n' >> /etc/nsmb.conf
   fi
-  printf '%s' "$SMB_PASSWORD" > "$PASS_FILE"
+  # Create restrictively from the start (no brief 0644 window holding the SMB password).
+  ( umask 077; printf '%s' "$SMB_PASSWORD" > "$PASS_FILE" )
   sudo -u "$WORKER_USER" defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true || true
 fi
 
@@ -126,11 +135,12 @@ install_plist() {
     # $1 = token like @PATH_MAP@ ; $2 = value
     local tok="${1#@}"; tok="${tok%@}"; local val="$2"; shift 2
     # SHARP EDGE: '#' is the sed delimiter, so substituted values are safe with '/ : ,' (paths +
-    # PATH_MAP separators). We escape a literal '#' in the value via ${val//#/\\#}. A value that
-    # also contained '&' (sed replacement metachar) or a newline would still break this and would
-    # need a different approach (e.g. PlistBuddy Set, or a different delimiter) -- none of our
-    # tokens (paths, ports, share names, path map) can contain those, so this is safe here.
-    /usr/bin/sed -i '' "s#@${tok}@#${val//#/\\#}#g" "$dst"
+    # PATH_MAP separators). We escape both a literal '#' (the delimiter) and '&' (sed's whole-match
+    # replacement metachar) in the value. A value containing a newline would still break this and
+    # would need a different approach (e.g. PlistBuddy Set) -- none of our tokens (paths, ports,
+    # share names, path map) can contain that, so this is safe here.
+    val="${val//&/\\&}"; val="${val//#/\\#}"
+    /usr/bin/sed -i '' "s#@${tok}@#${val}#g" "$dst"
   done
 }
 
