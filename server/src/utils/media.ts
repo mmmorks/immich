@@ -4,6 +4,7 @@ import { CQMode, ToneMapping, TranscodeHardwareAcceleration, TranscodeTarget, Vi
 import {
   AudioStreamInfo,
   BitrateDistribution,
+  GenerateThumbhashOptions,
   TranscodeCommand,
   VideoCodecHWConfig,
   VideoCodecSWConfig,
@@ -982,3 +983,140 @@ export class RkmppHwDecodeConfig extends RkmppSwDecodeConfig {
     return [];
   }
 }
+
+// --- shared media-processing helpers (used by both the local microservices worker and the
+// remote media-worker, so transcoding behaves identically wherever it runs) ---
+
+interface TranscodeMediaRepository {
+  transcode(input: string, output: string, command: TranscodeCommand): Promise<void>;
+}
+
+interface TranscodeLogger {
+  error(message: string): void;
+}
+
+export interface TranscodeVideoOptions {
+  ffmpeg: SystemConfigFFmpegDto;
+  videoInterfaces: VideoInterfaces;
+  target: TranscodeTarget;
+  videoStream: VideoStreamInfo;
+  audioStream?: AudioStreamInfo;
+}
+
+/**
+ * Build the ffmpeg command from the given config + hardware interfaces and run it, with the
+ * same hardware→software fallback chain the microservices worker has always used. The caller
+ * supplies `videoInterfaces` detected on the machine actually doing the work, so the remote
+ * worker makes hardware decisions based on its own hardware. Throws if all attempts fail.
+ */
+export const transcodeVideo = async (
+  mediaRepository: TranscodeMediaRepository,
+  logger: TranscodeLogger,
+  input: string,
+  output: string,
+  options: TranscodeVideoOptions,
+): Promise<void> => {
+  const { ffmpeg, videoInterfaces, target, videoStream, audioStream } = options;
+  // getCommand's interface requires an audioStream, but the implementation tolerates its absence
+  // (a video may have no audio); mirror the rest of the codebase, which passes the possibly-absent
+  // main stream through the same way.
+  const audio = audioStream as AudioStreamInfo;
+  const buildAndRun = (config: SystemConfigFFmpegDto) =>
+    mediaRepository.transcode(
+      input,
+      output,
+      BaseConfig.create(config, videoInterfaces).getCommand(target, videoStream, audio),
+    );
+
+  // Build the primary command up-front; a command-building failure (e.g. hardware acceleration
+  // selected with no compatible hardware present) is fatal and must NOT trigger software fallback.
+  const command = BaseConfig.create(ffmpeg, videoInterfaces).getCommand(target, videoStream, audio);
+
+  try {
+    await mediaRepository.transcode(input, output, command);
+    return;
+  } catch (error: any) {
+    logger.error(`Error occurred during transcoding: ${error.message}`);
+    if (ffmpeg.accel === TranscodeHardwareAcceleration.Disabled) {
+      throw error;
+    }
+  }
+
+  if (ffmpeg.accelDecode) {
+    try {
+      logger.error(`Retrying with ${ffmpeg.accel.toUpperCase()}-accelerated encoding and software decoding`);
+      await buildAndRun({ ...ffmpeg, accelDecode: false });
+      return;
+    } catch (error: any) {
+      logger.error(`Error occurred during transcoding: ${error.message}`);
+    }
+  }
+
+  logger.error(`Retrying with ${ffmpeg.accel.toUpperCase()} acceleration disabled`);
+  await buildAndRun({ ...ffmpeg, accel: TranscodeHardwareAcceleration.Disabled });
+};
+
+interface VideoThumbnailMediaRepository extends TranscodeMediaRepository {
+  generateThumbhash(input: string, options: GenerateThumbhashOptions): Promise<Buffer>;
+}
+
+export interface VideoThumbnailOptions {
+  input: string;
+  preview: { path: string; command: TranscodeCommand };
+  thumbnail: { path: string; command: TranscodeCommand };
+  thumbhash: GenerateThumbhashOptions;
+}
+
+/**
+ * Extract the preview and thumbnail images from a video (using the precomputed software
+ * thumbnail commands) and compute the thumbhash from the preview. Shared by the local
+ * microservices worker and the remote media worker. Returns the thumbhash bytes.
+ */
+export const generateVideoThumbnailFiles = async (
+  mediaRepository: VideoThumbnailMediaRepository,
+  options: VideoThumbnailOptions,
+): Promise<Buffer> => {
+  await mediaRepository.transcode(options.input, options.preview.path, options.preview.command);
+  await mediaRepository.transcode(options.input, options.thumbnail.path, options.thumbnail.command);
+  return mediaRepository.generateThumbhash(options.preview.path, options.thumbhash);
+};
+
+interface VideoInterfaceStorage {
+  readdir(path: string): Promise<string[]>;
+  stat(path: string): Promise<{ isFile(): boolean; isCharacterDevice(): boolean }>;
+}
+
+interface DebugLogger {
+  debug(message: string): void;
+}
+
+/** Detect available transcoding hardware (DRI render nodes + Mali OpenCL) on the local machine. */
+export const detectVideoInterfaces = async (
+  storageRepository: VideoInterfaceStorage,
+  logger: DebugLogger,
+): Promise<VideoInterfaces> => {
+  const getDevices = async () => {
+    try {
+      return await storageRepository.readdir('/dev/dri');
+    } catch {
+      logger.debug('No devices found in /dev/dri.');
+      return [];
+    }
+  };
+
+  const hasMaliOpenCL = async () => {
+    try {
+      const [maliIcdStat, maliDeviceStat] = await Promise.all([
+        storageRepository.stat('/etc/OpenCL/vendors/mali.icd'),
+        storageRepository.stat('/dev/mali0'),
+      ]);
+      return maliIcdStat.isFile() && maliDeviceStat.isCharacterDevice();
+    } catch {
+      logger.debug('OpenCL not available for transcoding, so RKMPP acceleration will use CPU tonemapping');
+      return false;
+    }
+  };
+
+  const [dri, mali] = await Promise.all([getDevices(), hasMaliOpenCL()]);
+  return { dri, mali };
+};

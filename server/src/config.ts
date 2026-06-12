@@ -82,6 +82,15 @@ export type SystemConfig = {
       maxResolution: number;
     };
   };
+  media: {
+    enabled: boolean;
+    urls: string[];
+    availabilityChecks: {
+      enabled: boolean;
+      timeout: number;
+      interval: number;
+    };
+  };
   map: {
     enabled: boolean;
     lightStyle: string;
@@ -190,6 +199,7 @@ export type SystemConfig = {
 };
 
 export type MachineLearningConfig = SystemConfig['machineLearning'];
+export type MediaOffloadConfig = SystemConfig['media'];
 
 export const defaults = Object.freeze<SystemConfig>({
   backup: {
@@ -271,6 +281,15 @@ export const defaults = Object.freeze<SystemConfig>({
       minDetectionScore: 0.5,
       minRecognitionScore: 0.8,
       maxResolution: 736,
+    },
+  },
+  media: {
+    enabled: process.env.IMMICH_MEDIA_OFFLOAD_ENABLED === 'true',
+    urls: process.env.IMMICH_MEDIA_OFFLOAD_URL ? [process.env.IMMICH_MEDIA_OFFLOAD_URL] : [],
+    availabilityChecks: {
+      enabled: true,
+      timeout: 2000,
+      interval: 30_000,
     },
   },
   map: {

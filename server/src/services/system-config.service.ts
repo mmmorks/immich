@@ -30,6 +30,7 @@ export class SystemConfigService extends BaseService {
   @OnEvent({ name: 'AppShutdown' })
   onShutdown() {
     this.machineLearningRepository.teardown();
+    this.mediaProcessingRepository.teardown();
   }
 
   async getSystemConfig(): Promise<SystemConfigDto> {
@@ -42,7 +43,7 @@ export class SystemConfigService extends BaseService {
   }
 
   @OnEvent({ name: 'ConfigInit', priority: -100 })
-  onConfigInit({ newConfig: { logging, machineLearning } }: ArgOf<'ConfigInit'>) {
+  onConfigInit({ newConfig: { logging, machineLearning, media } }: ArgOf<'ConfigInit'>) {
     const { logLevel: envLevel } = this.configRepository.getEnv();
     const configLevel = logging.enabled ? logging.level : false;
     const level = envLevel ?? configLevel;
@@ -50,6 +51,7 @@ export class SystemConfigService extends BaseService {
     this.logger.log(`LogLevel=${level} ${envLevel ? '(set via IMMICH_LOG_LEVEL)' : '(set via system config)'}`);
 
     this.machineLearningRepository.setup(machineLearning);
+    this.mediaProcessingRepository.setup(media);
   }
 
   @OnEvent({ name: 'ConfigUpdate', server: true })

@@ -29,9 +29,19 @@ class Workers {
    * Boot all enabled workers
    */
   async bootstrap() {
-    const isMaintenanceMode = await this.isMaintenanceMode();
     const { workers } = new ConfigRepository().getEnv();
 
+    // The media worker is stateless (no postgres/redis). When it is the only worker, skip all
+    // database-dependent startup so it can run on a host with no database access at all.
+    const requiresDatabase = workers.some((worker) => worker !== ImmichWorker.MediaWorker);
+    if (!requiresDatabase) {
+      for (const worker of workers) {
+        this.startWorker(worker);
+      }
+      return;
+    }
+
+    const isMaintenanceMode = await this.isMaintenanceMode();
     if (isMaintenanceMode) {
       this.startWorker(ImmichWorker.Maintenance);
     } else {

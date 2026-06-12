@@ -113,6 +113,15 @@ const updatedConfig = Object.freeze<SystemConfig>({
       maxResolution: 736,
     },
   },
+  media: {
+    enabled: false,
+    urls: [],
+    availabilityChecks: {
+      enabled: true,
+      timeout: 2000,
+      interval: 30_000,
+    },
+  },
   map: {
     enabled: true,
     lightStyle: 'https://tiles.immich.cloud/v1/style/light.json',

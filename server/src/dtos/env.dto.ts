@@ -72,6 +72,19 @@ export class EnvDto {
   @IsInt()
   @Optional()
   @Type(() => Number)
+  IMMICH_MEDIA_WORKER_PORT?: number;
+
+  @IsString()
+  @Optional()
+  IMMICH_MEDIA_WORKER_PATH_MAP?: string;
+
+  @IsString()
+  @Optional()
+  IMMICH_MEDIA_WORKER_KEY?: string;
+
+  @IsInt()
+  @Optional()
+  @Type(() => Number)
   IMMICH_MICROSERVICES_METRICS_PORT?: number;
 
   @ValidateBoolean({ optional: true })

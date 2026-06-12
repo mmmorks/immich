@@ -118,6 +118,12 @@ export interface EnvData {
     mediaLocation?: string;
   };
 
+  mediaWorker: {
+    port: number;
+    pathMap?: string;
+    key?: string;
+  };
+
   workers: ImmichWorker[];
 
   plugins: {
@@ -367,6 +373,12 @@ const getEnv = (): EnvData => {
     storage: {
       ignoreMountCheckErrors: !!dto.IMMICH_IGNORE_MOUNT_CHECK_ERRORS,
       mediaLocation: dto.IMMICH_MEDIA_LOCATION,
+    },
+
+    mediaWorker: {
+      port: dto.IMMICH_MEDIA_WORKER_PORT || 3004,
+      pathMap: dto.IMMICH_MEDIA_WORKER_PATH_MAP,
+      key: dto.IMMICH_MEDIA_WORKER_KEY,
     },
 
     telemetry: {

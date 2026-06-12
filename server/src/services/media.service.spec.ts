@@ -535,6 +535,34 @@ describe(MediaService.name, () => {
       ]);
     });
 
+    it('should offload video thumbnails to a healthy remote media worker', async () => {
+      const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/original/path.ext' }).exif().build();
+      mocks.media.probe.mockResolvedValue(probeStub.videoStream2160p);
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+      mocks.mediaProcessing.hasHealthyWorker.mockReturnValue(true);
+      mocks.mediaProcessing.videoThumbnails.mockResolvedValue(Buffer.from('thumbhash'));
+
+      await sut.handleGenerateThumbnails({ id: asset.id });
+
+      expect(mocks.mediaProcessing.videoThumbnails).toHaveBeenCalledWith(
+        expect.objectContaining({ inputPath: '/original/path.ext' }),
+      );
+      expect(mocks.media.transcode).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to local video thumbnails when the remote worker fails', async () => {
+      const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/original/path.ext' }).exif().build();
+      mocks.media.probe.mockResolvedValue(probeStub.videoStream2160p);
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+      mocks.mediaProcessing.hasHealthyWorker.mockReturnValue(true);
+      mocks.mediaProcessing.videoThumbnails.mockRejectedValue(new Error('worker down'));
+
+      await sut.handleGenerateThumbnails({ id: asset.id });
+
+      expect(mocks.mediaProcessing.videoThumbnails).toHaveBeenCalled();
+      expect(mocks.media.transcode).toHaveBeenCalled();
+    });
+
     it('should tonemap thumbnail for hdr video', async () => {
       const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/original/path.ext' }).exif().build();
       mocks.media.probe.mockResolvedValue(probeStub.videoStreamHDR);
@@ -657,6 +685,37 @@ describe(MediaService.name, () => {
           twoPass: false,
         }),
       );
+    });
+
+    it('should offload image thumbnails to a healthy remote media worker', async () => {
+      const asset = AssetFactory.from().exif().build();
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+      mocks.mediaProcessing.hasHealthyWorker.mockReturnValue(true);
+      mocks.mediaProcessing.imageThumbnails.mockResolvedValue({
+        thumbhash: Buffer.from('thumbhash'),
+        fullsizeDimensions: { width: 100, height: 100 },
+        isTransparent: false,
+        fullsizeVariant: 'none',
+      });
+
+      await sut.handleGenerateThumbnails({ id: asset.id });
+
+      expect(mocks.mediaProcessing.imageThumbnails).toHaveBeenCalledWith(
+        expect.objectContaining({ originalPath: asset.originalPath, paths: expect.any(Object) }),
+      );
+      expect(mocks.media.decodeImage).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to local image thumbnails when the remote worker fails', async () => {
+      const asset = AssetFactory.from().exif().build();
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+      mocks.mediaProcessing.hasHealthyWorker.mockReturnValue(true);
+      mocks.mediaProcessing.imageThumbnails.mockRejectedValue(new Error('worker down'));
+
+      await sut.handleGenerateThumbnails({ id: asset.id });
+
+      expect(mocks.mediaProcessing.imageThumbnails).toHaveBeenCalled();
+      expect(mocks.media.decodeImage).toHaveBeenCalled();
     });
 
     it.each(Object.values(ImageFormat))('should generate an image preview in %s format', async (format) => {
@@ -2002,6 +2061,31 @@ describe(MediaService.name, () => {
           twoPass: false,
         }),
       );
+    });
+
+    it('should offload to a healthy remote media worker instead of transcoding locally', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.multipleVideoStreams);
+      mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { transcode: TranscodePolicy.All } });
+      mocks.mediaProcessing.hasHealthyWorker.mockReturnValue(true);
+
+      await expect(sut.handleVideoConversion({ id: 'video-id' })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.mediaProcessing.transcode).toHaveBeenCalledWith(
+        expect.objectContaining({ inputPath: '/original/path.ext', target: expect.anything() }),
+      );
+      expect(mocks.media.transcode).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to local transcoding when the remote worker fails', async () => {
+      mocks.media.probe.mockResolvedValue(probeStub.multipleVideoStreams);
+      mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { transcode: TranscodePolicy.All } });
+      mocks.mediaProcessing.hasHealthyWorker.mockReturnValue(true);
+      mocks.mediaProcessing.transcode.mockRejectedValue(new Error('worker down'));
+
+      await expect(sut.handleVideoConversion({ id: 'video-id' })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.mediaProcessing.transcode).toHaveBeenCalled();
+      expect(mocks.media.transcode).toHaveBeenCalled();
     });
 
     it('should transcode when optimal and too big', async () => {

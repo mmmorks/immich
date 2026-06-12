@@ -63,6 +63,18 @@ These environment variables are used by the `docker-compose.yml` file and do **N
 Information on the current workers can be found [here](/administration/jobs-workers).
 :::
 
+## Remote media worker
+
+See [Remote Media Worker](/administration/remote-media-worker) for the full guide.
+
+| Variable                       | Description                                                                      |  Default  | Containers |
+| :----------------------------- | :------------------------------------------------------------------------------- | :-------: | :--------- |
+| `IMMICH_MEDIA_WORKER_PORT`     | Port the `media-worker` role listens on.                                         |  `3004`   | server     |
+| `IMMICH_MEDIA_WORKER_PATH_MAP` | Comma-separated `from:to` prefix mappings (longest match wins) for the worker.   |           | server     |
+| `IMMICH_MEDIA_WORKER_KEY`      | Optional shared secret (`x-immich-media-key` header) between server and workers. |           | server     |
+| `IMMICH_MEDIA_OFFLOAD_ENABLED` | Enable offloading media work to remote workers (default for the system config).  | `false`   | server     |
+| `IMMICH_MEDIA_OFFLOAD_URL`     | Default remote media worker URL.                                                 |           | server     |
+
 ## Ports
 
 | Variable      | Description    |                  Default                   | Containers               |

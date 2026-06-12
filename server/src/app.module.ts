@@ -14,6 +14,9 @@ import { MaintenanceHealthRepository } from 'src/maintenance/maintenance-health.
 import { MaintenanceWebsocketRepository } from 'src/maintenance/maintenance-websocket.repository';
 import { MaintenanceWorkerController } from 'src/maintenance/maintenance-worker.controller';
 import { MaintenanceWorkerService } from 'src/maintenance/maintenance-worker.service';
+import { MediaWorkerAuthGuard } from 'src/media-worker/media-worker-auth.guard';
+import { MediaWorkerController } from 'src/media-worker/media-worker.controller';
+import { MediaWorkerService } from 'src/media-worker/media-worker.service';
 import { AuthGuard } from 'src/middleware/auth.guard';
 import { ErrorInterceptor } from 'src/middleware/error.interceptor';
 import { FileUploadInterceptor } from 'src/middleware/file-upload.interceptor';
@@ -25,6 +28,8 @@ import { ConfigRepository } from 'src/repositories/config.repository';
 import { DatabaseRepository } from 'src/repositories/database.repository';
 import { EventRepository } from 'src/repositories/event.repository';
 import { LoggingRepository } from 'src/repositories/logging.repository';
+import { MediaRepository } from 'src/repositories/media.repository';
+import { PathTranslator } from 'src/repositories/path-translator';
 import { ProcessRepository } from 'src/repositories/process.repository';
 import { StorageRepository } from 'src/repositories/storage.repository';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository';
@@ -146,6 +151,32 @@ export class MaintenanceModule {
   providers: [...common, { provide: IWorker, useValue: ImmichWorker.Microservices }, SchedulerRegistry],
 })
 export class MicroservicesModule extends BaseModule {}
+
+@Module({
+  // deliberately omits bullImports (no redis) and KyselyModule (no postgres) — a stateless worker
+  imports: [ClsModule.forRoot(cls.config), OpenTelemetryModule.forRoot(otel)],
+  controllers: [MediaWorkerController],
+  providers: [
+    ConfigRepository,
+    LoggingRepository,
+    StorageRepository,
+    MediaRepository,
+    AppRepository,
+    PathTranslator,
+    MediaWorkerService,
+    ...commonMiddleware,
+    { provide: APP_GUARD, useClass: MediaWorkerAuthGuard },
+    { provide: IWorker, useValue: ImmichWorker.MediaWorker },
+  ],
+})
+export class MediaWorkerModule {
+  constructor(
+    @Inject(IWorker) private worker: ImmichWorker,
+    logger: LoggingRepository,
+  ) {
+    logger.setAppName(this.worker);
+  }
+}
 
 @Module({
   imports: [...bullImports, ...commonImports],

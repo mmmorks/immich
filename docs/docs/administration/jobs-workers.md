@@ -9,6 +9,11 @@ The `immich-server` container contains multiple workers:
 - `api`: responds to API requests for data and files for the web and mobile app.
 - `microservices`: handles most other work, such as thumbnail generation and video encoding, in the form of _jobs_. Simply put, a job is a request to process data in the background.
 
+:::tip Offloading media work
+The CPU/GPU-intensive media jobs (thumbnail generation and video transcoding) can be offloaded
+to a separate machine that needs no database access. See [Remote Media Worker](/administration/remote-media-worker).
+:::
+
 ## Split workers
 
 If you prefer to throttle or distribute the workers, you can do this using the [environment variables](/install/environment-variables) to specify which container should pick up which tasks.

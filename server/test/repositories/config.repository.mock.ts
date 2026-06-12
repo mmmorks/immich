@@ -98,6 +98,10 @@ const envData: EnvData = {
     metrics: new Set(),
   },
 
+  mediaWorker: {
+    port: 3004,
+  },
+
   workers: [ImmichWorker.Api, ImmichWorker.Microservices],
 
   plugins: {

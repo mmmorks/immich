@@ -516,6 +516,7 @@ export enum ImmichWorker {
   Api = 'api',
   Maintenance = 'maintenance',
   Microservices = 'microservices',
+  MediaWorker = 'media-worker',
 }
 
 export enum ImmichTelemetry {

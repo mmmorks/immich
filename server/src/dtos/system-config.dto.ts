@@ -274,6 +274,32 @@ class SystemConfigLibraryWatchDto {
   enabled!: boolean;
 }
 
+class MediaOffloadAvailabilityChecksDto {
+  @ValidateBoolean({ description: 'Enabled' })
+  enabled!: boolean;
+
+  @IsInt()
+  timeout!: number;
+
+  @IsInt()
+  interval!: number;
+}
+
+class SystemConfigMediaDto {
+  @ValidateBoolean({ description: 'Enabled' })
+  enabled!: boolean;
+
+  // Unlike machineLearning, an empty url list is allowed (offload simply stays off).
+  @IsUrl({ require_tld: false, allow_underscores: true }, { each: true })
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uri' } })
+  urls!: string[];
+
+  @Type(() => MediaOffloadAvailabilityChecksDto)
+  @ValidateNested()
+  @IsObject()
+  availabilityChecks!: MediaOffloadAvailabilityChecksDto;
+}
+
 class SystemConfigLibraryDto {
   @Type(() => SystemConfigLibraryScanDto)
   @ValidateNested()
@@ -738,6 +764,12 @@ export class SystemConfigDto implements SystemConfig {
   @ValidateNested()
   @IsObject()
   machineLearning!: SystemConfigMachineLearningDto;
+
+  @ApiProperty({ description: undefined })
+  @Type(() => SystemConfigMediaDto)
+  @ValidateNested()
+  @IsObject()
+  media!: SystemConfigMediaDto;
 
   // Description lives on schema to avoid duplication
   @ApiProperty({ description: undefined })
