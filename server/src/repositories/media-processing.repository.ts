@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Duration } from 'luxon';
 import { MediaOffloadConfig } from 'src/config';
@@ -20,7 +20,8 @@ import { ImageThumbnailOptions, ImageThumbnailResult } from 'src/utils/image-pro
 
 // Live in the thumbs folder (a managed, read-write output root) rather than the media-location
 // root, so the health check works even when only the output subfolders are on a shared RW mount.
-const PROBE_FILENAME = '.immich-media-worker-probe';
+// A unique suffix is appended per check so concurrent clients never share a probe file.
+const PROBE_PREFIX = '.immich-media-worker-probe';
 
 export type { TranscodeRequest, VideoThumbnailRequest } from 'src/dtos/media-worker.dto';
 
@@ -37,7 +38,6 @@ export class MediaProcessingRepository {
   private healthyMap: Record<string, boolean> = {};
   private interval?: ReturnType<typeof setInterval>;
   private roundRobin = 0;
-  private probeToken = randomUUID();
   private _config?: MediaOffloadConfig;
 
   private get config(): MediaOffloadConfig {
@@ -204,8 +204,16 @@ export class MediaProcessingRepository {
 
   private async check(url: string) {
     let healthy = false;
+    // A freshly named probe file with a fresh token per check. A real server runs several
+    // processes (api + microservices), each with its own client instance; a shared probe path
+    // would let them clobber each other's token and flap the read check. The unique name also
+    // proves freshness (a stale leftover file can't satisfy the round-trip).
+    const token = randomUUID();
+    const probePath = join(StorageCore.getBaseFolder(StorageFolder.Thumbnails), `${PROBE_PREFIX}-${randomUUID()}`);
     try {
-      const probePath = await this.ensureProbe();
+      await mkdir(dirname(probePath), { recursive: true });
+      await writeFile(probePath, token);
+
       const writeDirs = [
         StorageCore.getBaseFolder(StorageFolder.Thumbnails),
         StorageCore.getBaseFolder(StorageFolder.EncodedVideo),
@@ -213,7 +221,7 @@ export class MediaProcessingRepository {
       const response = await fetch(new URL('media/health', url), {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...this.authHeaders() },
-        body: JSON.stringify({ probePath, token: this.probeToken, writeDirs }),
+        body: JSON.stringify({ probePath, token, writeDirs }),
         signal: AbortSignal.timeout(this.config.availabilityChecks.timeout),
       });
 
@@ -229,26 +237,12 @@ export class MediaProcessingRepository {
       }
     } catch {
       // unreachable or timed out
+    } finally {
+      // the worker has already read the probe by the time the request resolves; clean it up
+      await rm(probePath, { force: true }).catch(() => {});
     }
 
     this.setHealthy(url, healthy);
-  }
-
-  /** Write the probe token into the thumbs folder so the worker can validate it through translation. */
-  private async ensureProbe(): Promise<string> {
-    const probePath = join(StorageCore.getBaseFolder(StorageFolder.Thumbnails), PROBE_FILENAME);
-    try {
-      const existing = await readFile(probePath, 'utf8');
-      if (existing === this.probeToken) {
-        return probePath;
-      }
-    } catch {
-      // missing — (re)write below
-    }
-
-    await mkdir(dirname(probePath), { recursive: true });
-    await writeFile(probePath, this.probeToken);
-    return probePath;
   }
 
   private orderedUrls(): string[] {

@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,6 +117,21 @@ describe(MediaProcessingRepository.name, () => {
       await sut['check']('http://worker:3004');
 
       expect(sut['healthyMap']['http://worker:3004']).toBe(false);
+    });
+
+    it('uses a unique probe file + token per check so concurrent clients never clobber', async () => {
+      fetchMock.mockResolvedValue(
+        Response.json({ healthy: true, checks: { read: true, write: true } }, { status: 200 }),
+      );
+
+      await sut['check']('http://worker:3004');
+      await sut['check']('http://worker:3004');
+
+      const bodies = fetchMock.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string));
+      expect(bodies[0].probePath).not.toBe(bodies[1].probePath);
+      expect(bodies[0].token).not.toBe(bodies[1].token);
+      // and nothing is left behind on disk
+      expect(readdirSync(join(mediaDir, 'thumbs'))).toEqual([]);
     });
   });
 
