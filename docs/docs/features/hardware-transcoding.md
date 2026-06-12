@@ -14,11 +14,12 @@ You do not need to redo any transcoding jobs after enabling hardware acceleratio
 - Quick Sync (Intel)
 - RKMPP (Rockchip)
 - VAAPI (AMD / NVIDIA / Intel)
+- VideoToolbox (Apple Silicon — requires a native macOS media worker, see below)
 
 ## Limitations
 
 - The instructions and configurations here are specific to Docker Compose. Other container engines may require different configuration.
-- Only Linux and Windows (through WSL2) servers are supported.
+- Only Linux and Windows (through WSL2) servers are supported, with one exception: VideoToolbox (Apple Silicon) is only available through a native macOS media worker, since VideoToolbox cannot be reached from a Linux container.
 - WSL2 does not support Quick Sync.
 - Raspberry Pi is currently not supported.
 - Two-pass mode is only supported for NVENC. Other APIs will ignore this setting.
@@ -54,6 +55,26 @@ For RKMPP to work:
   - `- /dev/mali0:/dev/mali0`
   - `- /etc/OpenCL:/etc/OpenCL:ro`
   - `- /usr/lib/aarch64-linux-gnu/libmali.so.1:/usr/lib/aarch64-linux-gnu/libmali.so.1:ro`
+
+#### VideoToolbox
+
+VideoToolbox uses the Apple Silicon media engine and is **macOS-only**. Because the immich
+server runs inside a Linux container, ffmpeg there cannot use VideoToolbox. Instead, transcoding
+must be offloaded to a [media worker](#videotoolbox-on-a-native-macos-media-worker) running
+natively on a Mac, where ffmpeg can access the hardware.
+
+For VideoToolbox to work:
+
+- You must run a native macOS media worker on an Apple Silicon Mac (see Setup below).
+- A VideoToolbox-enabled `ffmpeg` (and `ffprobe`) must be available to that worker — for example
+  `brew install ffmpeg`. The Homebrew build enables the `h264_videotoolbox` and `hevc_videotoolbox`
+  encoders by default.
+- Only H.264 and HEVC are supported. If the configured target codec is VP9 or AV1, the worker falls
+  back to software encoding, since VideoToolbox has no encoder for them.
+- HDR tone-mapping is performed on the CPU (the same `tonemapx` filter used for software transcoding).
+
+There is no acceleration option to select: the media worker detects that it is running on Apple
+Silicon and uses VideoToolbox automatically, regardless of the instance's configured acceleration.
 
 ## Setup
 
@@ -128,6 +149,41 @@ Once this is done, you can continue to step 3 of "Basic Setup".
 2. While still in the container app, change the container from Basic Mode to Advanced Mode and add the following parameter to the Extra Parameters field: `--runtime=nvidia`
 3. Restart the container app.
 4. Continue to step 4 of "Basic Setup".
+
+#### VideoToolbox on a native macOS media worker
+
+VideoToolbox runs on a [remote media worker](#) — a stateless worker process that the server
+offloads transcode jobs to over HTTP. The worker runs **natively on an Apple Silicon Mac** (not in
+a container) so its ffmpeg can use the Apple media engine, while the rest of immich keeps running in
+Docker.
+
+1. On the Mac, make a VideoToolbox-enabled `ffmpeg`/`ffprobe` available on the worker's `PATH`
+   (e.g. `brew install ffmpeg`). Alternatively, set `FFMPEG_PATH` and `FFPROBE_PATH`.
+2. Make the immich media library readable at the same content on the Mac (e.g. an NFS/SMB mount of
+   `UPLOAD_LOCATION`). Use `IMMICH_MEDIA_WORKER_PATH_MAP` to translate the server's library path to
+   the Mac's mount path, e.g. `IMMICH_MEDIA_WORKER_PATH_MAP=/data:/Volumes/immich`.
+3. Run the media worker on the Mac with the following environment, then start it:
+
+   ```bash
+   IMMICH_WORKERS_INCLUDE=media-worker
+   IMMICH_MEDIA_WORKER_PORT=3004
+   IMMICH_MEDIA_WORKER_PATH_MAP=/data:/Volumes/immich
+   IMMICH_MEDIA_WORKER_KEY=<shared-secret>   # optional; if set, must match the server
+   ```
+
+4. Point the server at the worker and enable offload (server-side environment):
+
+   ```bash
+   IMMICH_MEDIA_OFFLOAD_ENABLED=true
+   IMMICH_MEDIA_OFFLOAD_URL=http://<mac-host>:3004
+   IMMICH_MEDIA_WORKER_KEY=<shared-secret>   # only if you set one on the worker
+   ```
+
+5. That's it — there is no acceleration setting to choose. The media worker detects that it is
+   running on Apple Silicon and uses VideoToolbox automatically; the server doesn't need to know.
+
+When offload is active, transcode jobs run on the Mac via VideoToolbox; if the worker is
+unreachable the server falls back to transcoding locally (software, on Linux).
 
 ## Tips
 
